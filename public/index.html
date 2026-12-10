@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TrashSync - 屏幕共享房间 v0.3</title>
+    <title>TrashSync - 屏幕共享房间</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,35 +16,25 @@
     </div>
 
     <div id="main-container" class="hidden">
-        <!-- NAT 失败提示横幅 -->
-        <div id="connection-warning" class="warning-banner hidden">
-            ⚠️ <strong>P2P 连接失败 (NAT 穿透失败)</strong><br>
-            检测到当前网络环境受限，STUN 无法打通隧道。请尝试在终端执行：<br>
-            <code>export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890 all_proxy=socks5://127.0.0.1:7890</code>
-        </div>
+        <div id="connection-warning" class="warning-banner hidden" role="status"></div>
+        <div id="media-warning" class="warning-banner hidden" role="status"></div>
 
         <header>
             <div class="header-left">
                 <span id="room-info">房间: <strong id="display-room-id"></strong></span>
                 <div class="network-stats">
-                    <span>↑ <small id="upload-speed">0 KB/s</small></span>
-                    <span>↓ <small id="download-speed">0 KB/s</small></span>
+                    <span>↑ <small id="upload-speed">0 KiB/s</small></span>
+                    <span>↓ <small id="download-speed">0 KiB/s</small></span>
                 </div>
             </div>
             
             <div class="header-middle">
-                <!-- STUN 切换器 -->
-                <select id="stunSelect" class="styled-select">
-                    <option value="aliyun">阿里云 (推荐)</option>
-                    <option value="tencent">腾讯云</option>
-                    <option value="google">Google (国外)</option>
-                </select>
-                <!-- 画质切换器 -->
-                <select id="qualitySelect" class="styled-select">
+                <span id="room-status" role="status">正在进房</span>
+                <select id="qualitySelect" class="styled-select" aria-label="共享画质">
                     <option value="1080p60">1080p / 60fps</option>
                     <option value="1080p120">1080p / 120fps</option>
                     <option value="720p30">720p / 30fps</option>
-                    <option value="4k60">4K / 60fps (极高码率)</option>
+                    <option value="4k60">4K / 60fps</option>
                 </select>
             </div>
 
@@ -70,7 +60,29 @@
         </div>
     </div>
 
+    <template id="remote-tile">
+        <div class="video-item">
+            <div class="placeholder"><span>对方未共享屏幕</span></div>
+            <video autoplay playsinline muted></video>
+            <div class="label"></div>
+            <div class="video-controls">
+                <button class="icon-btn mute-btn" title="打开对方声音" aria-label="打开对方声音">🔇</button>
+                <button class="icon-btn fullscreen-btn" title="全屏" aria-label="全屏">⛶</button>
+            </div>
+            <div class="peer-actions">
+                <button class="play-btn hidden" type="button">点击播放</button>
+                <button class="retry-btn hidden" type="button">重试直连</button>
+            </div>
+            <details class="peer-path">
+                <summary>正在检查直连路径</summary>
+                <div class="candidates"></div>
+            </details>
+            <span class="fps-counter">0 FPS</span>
+        </div>
+    </template>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="peer.js"></script>
+    <script src="stats.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

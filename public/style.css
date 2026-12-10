@@ -125,7 +125,8 @@ video { width: 100%; height: 100%; object-fit: contain; }
     transition: opacity 0.3s;
 }
 
-.video-item:hover .video-controls { opacity: 1; }
+.video-item:hover .video-controls, .video-item:focus-within .video-controls { opacity: 1; }
+@media (hover: none) { .video-controls { opacity: 1; } }
 
 .icon-btn {
     background: rgba(0,0,0,0.6);
@@ -168,13 +169,17 @@ video:fullscreen { object-fit: contain; background: black; }
     box-shadow: 0 4px 10px rgba(0,0,0,0.3);
 }
 
-.warning-banner code {
-    background: rgba(0,0,0,0.3);
-    padding: 2px 6px;
+.peer-path, .peer-actions { position: absolute; left: 10px; z-index: 2; }
+.peer-path {
+    bottom: 10px;
+    max-width: calc(100% - 95px);
+    background: rgba(0,0,0,0.8);
     border-radius: 4px;
-    font-family: monospace;
-    display: inline-block;
-    margin-top: 5px;
-    user-select: all;
-    word-break: break-all;
+    padding: 4px 8px;
+    font-size: 12px;
 }
+.peer-path summary { cursor: pointer; }
+.candidates { white-space: pre-line; padding-top: 4px; }
+.peer-actions { top: 42px; }
+#room-status { font-size: 13px; color: #c7d2dc; }
+button:disabled { opacity: .65; }
