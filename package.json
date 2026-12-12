@@ -7,7 +7,8 @@
     "start": "node server.js",
     "test": "node --test test/*.test.js",
     "test:browser": "node test/browser.js",
-    "test:quality": "node test/quality.js"
+    "test:quality": "node test/quality.js",
+    "test:voice": "VOICE_MODE=clear node test/voice.js"
   },
   "dependencies": {
     "express": "^4.18.2",

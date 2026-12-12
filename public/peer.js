@@ -1,3 +1,5 @@
+import { configureVoiceSender, preferOpus, voiceDescription } from './voice.mjs';
+
 // All routes are direct. Keep LAN and IPv6 candidates alongside STUN mappings.
 const endpoints = {
     mi: 'stun:stun.miwifi.com:3478',
@@ -108,13 +110,21 @@ export class Peer {
             pc.onnegotiationneeded = () => this.run(async () => {
                 if (pc.localDescription) return;
                 await pc.setLocalDescription(await pc.createOffer());
-                if (!this.closed) actions.send(pc.localDescription.toJSON());
+                if (!this.closed) actions.send(voiceDescription(pc.localDescription.toJSON(), this.voice?.mid));
             });
             this.senders = slots.map(slot => {
                 const t = pc.addTransceiver(slot === 'video' ? 'video' : 'audio', { direction: 'sendrecv' });
-                if (slot === 'video') preferVideoCodecs(t);
+                this.prepare(t, slot);
                 return t.sender;
             });
+        }
+    }
+
+    prepare(transceiver, slot) {
+        if (slot === 'video') preferVideoCodecs(transceiver);
+        if (slot === 'mic') {
+            this.voice = transceiver;
+            preferOpus(transceiver, this.actions.protectVoice);
         }
     }
 
@@ -146,13 +156,13 @@ export class Peer {
             for (const candidate of this.pending) await this.addCandidate(candidate);
             this.pending = [];
             if (signal.type === 'offer') {
-                this.senders = pc.getTransceivers().map(transceiver => {
-                    if (transceiver.receiver.track.kind === 'video') preferVideoCodecs(transceiver);
+                this.senders = pc.getTransceivers().map((transceiver, index) => {
+                    this.prepare(transceiver, slots[index]);
                     transceiver.direction = 'sendrecv';
                     return transceiver.sender;
                 });
                 await pc.setLocalDescription(await pc.createAnswer());
-                if (!this.closed) this.actions.send(pc.localDescription.toJSON());
+                if (!this.closed) this.actions.send(voiceDescription(pc.localDescription.toJSON(), this.voice?.mid));
             }
             this.syncTracks();
         });
@@ -169,7 +179,9 @@ export class Peer {
             const { tracks, maxBitrate, maxFramerate } = this.actions.media();
             for (const [i, sender] of this.senders.entries()) {
                 const track = tracks[slots[i]] || null;
-                if (sender.track !== track) await sender.replaceTrack(track);
+                if (sender.track === track) continue;
+                await sender.replaceTrack(track);
+                if (track && sender === this.voice?.sender) await configureVoiceSender(sender);
             }
             const video = this.senders[0];
             if (!video?.track) return;

@@ -301,3 +301,10 @@ video:fullscreen { background: #000; }
 #diag-status:not(:empty) { display: block; margin-top: 7px; color: #e3e5ef; font-size: 12px; }
 #telemetry-toggle.recording:after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
 #enable-audio { margin: 0 auto 10px; }
+
+.panel .protect-voice { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.protect-voice input { width: 18px; height: 18px; accent-color: var(--orange); }
+#settings select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+#settings label { margin-top: 15px; }
+#settings p { margin: 6px 0 12px; }
+#settings #mic-status { font-variant-numeric: tabular-nums; }

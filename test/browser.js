@@ -170,6 +170,35 @@ async function run() {
         await Promise.all(pages.map(voice));
         assert.equal(await a.isVisible('#waiting'), true);
         assert.equal(await a.innerText('#waiting-title'), '语音通话中');
+        await a.click('#telemetry-toggle');
+        await a.waitForFunction(() => document.querySelector('[data-value="voiceCodec"]').textContent === 'OPUS' &&
+            document.querySelector('[data-value="voiceRates"]').textContent.match(/kbps \/ \d+ kbps/));
+        await a.click('#settings-toggle');
+        await a.evaluate(() => {
+            window.firstMic = window.pc.getSenders().find(s => s.track?.kind === 'audio').track;
+        });
+        await a.selectOption('#voiceMode', 'headset');
+        await a.waitForFunction(() => window.firstMic.readyState === 'ended' &&
+            window.pc.getSenders().some(s => s.track?.kind === 'audio' && s.track.readyState === 'live' &&
+                s.getParameters().encodings[0].maxBitrate === 80000));
+        await voice(b);
+        await a.evaluate(() => {
+            const get = navigator.mediaDevices.getUserMedia;
+            navigator.mediaDevices.getUserMedia = async () => {
+                navigator.mediaDevices.getUserMedia = get;
+                throw Error('test missing device');
+            };
+        });
+        await a.selectOption('#voiceMode', 'clear');
+        await a.waitForFunction(() => document.querySelector('#mic-status').textContent.includes('切换失败'));
+        assert.equal(await a.inputValue('#voiceMode'), 'headset');
+        await voice(b);
+        await a.selectOption('#voiceMode', 'clear');
+        await a.waitForFunction(() => document.querySelector('#mic-status').textContent.includes('已开麦'));
+        await a.click('#settings .close');
+        await voice(b);
+        assert.equal(offers, 1);
+        console.log('Mic-only stats, live voice mode changes and rollback on device failure OK');
         await a.click('#toggleShareBtn');
         await frames(b);
         await voice(a);

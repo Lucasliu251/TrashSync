@@ -105,8 +105,23 @@
                 </div>
                 <button id="members-invite"><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg>复制房间号</button>
             </aside>
-            <aside id="settings" class="panel" aria-label="共享设置" hidden>
-                <div class="panel-title"><h2>共享设置</h2><button type="button" class="square close" aria-label="关闭"><svg aria-hidden="true" class="icon"><use href="#i-cross"/></svg></button></div>
+            <aside id="settings" class="panel" aria-label="通话与共享" hidden>
+                <div class="panel-title"><h2>通话与共享</h2><button type="button" class="square close" aria-label="关闭"><svg aria-hidden="true" class="icon"><use href="#i-cross"/></svg></button></div>
+                <label for="voiceMode">语音模式</label>
+                <select id="voiceMode" aria-describedby="voice-help">
+                    <option value="clear">清晰人声 · 推荐</option>
+                    <option value="headset">耳机原声</option>
+                </select>
+                <p id="voice-help">开启回声消除、降噪和自动增益，适合通话和外放。</p>
+                <label for="micInput">麦克风</label>
+                <select id="micInput" aria-describedby="mic-status">
+                    <option value="">系统默认</option>
+                </select>
+                <p id="mic-status" role="status">开麦后可选择输入设备。</p>
+                <label class="protect-voice" for="voiceProtection">
+                    语音抗丢包<input type="checkbox" id="voiceProtection" checked aria-describedby="protection-help">
+                </label>
+                <p id="protection-help">双方支持时发送冗余语音包，流量约翻倍。更改后重新选路生效。</p>
                 <label for="qualitySelect">画质</label>
                 <select id="qualitySelect">
                     <option value="1080p60" selected>1080p · 60 FPS</option>
@@ -164,6 +179,17 @@
                         <path class="ping-line" fill="none" vector-effect="non-scaling-stroke" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                     <div class="ping-meta"><span>近 30 秒</span><span>均值 <b data-value="mean">—</b></span><span>峰值 <b data-value="peak">—</b></span></div>
+                </div>
+                <div class="stream-stats voice-stats" hidden>
+                    <h3>语音通话</h3>
+                    <dl>
+                        <dt>麦克风编码</dt><dd data-value="voiceCodec">—</dd>
+                        <dt>发送 / 接收</dt><dd data-value="voiceRates">—</dd>
+                        <dt>接收丢包率</dt><dd data-value="voiceLoss">—</dd>
+                        <dt>接收抖动</dt><dd data-value="voiceJitter">—</dd>
+                        <dt>缓冲延迟</dt><dd data-value="voiceBuffer">—</dd>
+                        <dt title="接收端为补偿缺失或迟到的音频而合成的样本比例">丢包补偿占比</dt><dd data-value="concealment">—</dd>
+                    </dl>
                 </div>
                 <div class="stream-stats">
                     <h3>↓ 接收视频</h3>

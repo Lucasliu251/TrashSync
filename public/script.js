@@ -1,6 +1,7 @@
 import { setupDiagnostics } from './diagnostics.mjs';
 import { Peer } from './peer.js';
-import { Telemetry, videoMetrics } from './telemetry.mjs';
+import { microphoneConstraints } from './voice.mjs';
+import { Telemetry, videoMetrics, voiceMetrics } from './telemetry.mjs';
 
 const byId = id => document.getElementById(id);
 const socket = io({ autoConnect: false, reconnectionDelayMax: 5000 });
@@ -9,6 +10,9 @@ const diagnostics = setupDiagnostics(socket, peers);
 const localVideo = byId('localVideo');
 const shareBtn = byId('toggleShareBtn');
 const micBtn = byId('toggleMicBtn');
+const voiceMode = byId('voiceMode');
+const micInput = byId('micInput');
+const micStatus = byId('mic-status');
 const quality = byId('qualitySelect');
 const route = byId('stunSelect');
 const retryBtn = byId('retryBtn');
@@ -264,9 +268,9 @@ function setupControls(tile, memberMute) {
             audio = document.createElement('audio');
             audio.dataset.slot = slot;
             audio.muted = video.muted;
-            audio.srcObject = new MediaStream([track]);
             tile.appendChild(audio);
         }
+        if (audio.srcObject?.getAudioTracks()[0] !== track) audio.srcObject = new MediaStream([track]);
         playAudio(audio);
     };
 }
@@ -315,6 +319,7 @@ quality.onchange = async () => {
 function stopMic() {
     const previous = mic;
     mic = null;
+    micStatus.textContent = '麦克风已关闭';
     previous.getTracks().forEach(track => track.stop());
     setIcon(micBtn, 'off');
     micBtn.title = '开启麦克风';
@@ -338,24 +343,83 @@ function stopScreen() {
     if (joined) socket.emit('update-status', false);
 }
 
-micBtn.onclick = async () => {
-    showMessage('media-warning');
-    if (mic) return stopMic();
-    micBtn.disabled = true;
+function describeVoiceMode() {
+    byId('voice-help').textContent = voiceMode.value === 'headset' ?
+        '仅适合安静环境下戴耳机使用。关闭降噪、自动增益和回声消除，外放可能产生回声。' :
+        '开启回声消除、降噪和自动增益，适合通话和外放。';
+}
+
+// Device names and IDs stay in the tab, and are read only after mic access.
+async function refreshMicInputs() {
+    if (!mic || !navigator.mediaDevices.enumerateDevices) return;
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    if (!mic || !devices.length) return;
+    const selected = micInput.value;
+    const options = [new Option('系统默认', '')];
+    for (const d of devices) {
+        if (d.kind !== 'audioinput' || !d.deviceId || d.deviceId === 'default') continue;
+        options.push(new Option(d.label || '麦克风 ' + options.length, d.deviceId));
+    }
+    micInput.replaceChildren(...options);
+    micInput.value = options.some(o => o.value === selected) ? selected : '';
+}
+navigator.mediaDevices?.addEventListener?.('devicechange', refreshMicInputs);
+
+let appliedMode = voiceMode.value;
+let appliedDevice = '';
+async function openMic() {
+    const previous = mic;
+    const mode = voiceMode.value;
+    const device = micInput.value;
+    // Always leave the off button usable while switching input devices.
+    micBtn.disabled = !previous;
+    micInput.disabled = voiceMode.disabled = true;
+    micStatus.textContent = previous ? '正在切换麦克风…' : '正在连接麦克风…';
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!entered) return stream.getTracks().forEach(t => t.stop());
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(mode, device) });
+        if (!entered || mic !== previous) return stream.getTracks().forEach(t => t.stop());
+        const track = stream.getAudioTracks()[0];
+        if ('contentHint' in track) track.contentHint = 'speech';
         mic = stream;
-        mic.getAudioTracks()[0].onended = () => { if (mic === stream) stopMic(); };
+        appliedMode = mode;
+        appliedDevice = device;
+        track.onended = () => { if (mic === stream) stopMic(); };
+        previous?.getTracks().forEach(t => t.stop());
         setIcon(micBtn, 'mic');
         micBtn.title = '关闭麦克风';
         micBtn.setAttribute('aria-label', micBtn.title);
         micBtn.classList.add('active');
         micBtn.querySelector('span').textContent = '关麦';
-        if (joined) socket.emit('update-mic', true);
+        if (joined && !previous) socket.emit('update-mic', true);
         refreshTracks();
-    } catch { showMessage('media-warning', '无法开启麦克风，请检查设备和浏览器权限。'); }
-    finally { micBtn.disabled = false; }
+        const settings = track.getSettings();
+        micStatus.textContent = ['已开麦',
+            settings.sampleRate && settings.sampleRate / 1000 + ' kHz',
+            settings.channelCount && (settings.channelCount === 1 ? '单声道' : settings.channelCount + ' 声道')
+        ].filter(Boolean).join(' · ');
+        void refreshMicInputs();
+    } catch {
+        if (previous && mic === previous) {
+            voiceMode.value = appliedMode;
+            micInput.value = appliedDevice;
+            describeVoiceMode();
+            micStatus.textContent = '切换失败，继续使用原麦克风和设置。';
+        } else if (!previous) {
+            micStatus.textContent = '无法开启麦克风，请检查设备和浏览器权限。';
+            showMessage('media-warning', micStatus.textContent);
+        }
+    } finally {
+        micBtn.disabled = micInput.disabled = voiceMode.disabled = false;
+    }
+}
+micBtn.onclick = () => {
+    showMessage('media-warning');
+    if (mic) stopMic();
+    else openMic();
+};
+voiceMode.onchange = micInput.onchange = () => {
+    describeVoiceMode();
+    if (mic) openMic();
 };
 
 shareBtn.onclick = async () => {
@@ -413,6 +477,7 @@ socket.on('peer', info => {
         send: signal => send('signal', { signal }),
         retry: manual => send('retry-peer', { manual }),
         stable: () => send('peer-stable'),
+        protectVoice: byId('voiceProtection').checked,
         play: setupControls(tile, memberMute),
         changed: render,
         unsupported: () => showMessage('media-warning', '浏览器未接受画质参数，将自动调整发送质量。'),
@@ -516,7 +581,7 @@ async function stats() {
             continue;
         }
         let pair;
-        const metrics = {};
+        const metrics = voiceMetrics(report, peer.last, peer.voice?.mid, context.mic, peer.info.mic);
         const lines = [];
         peer.playback ??= {};
         const played = playbackFps(peer.tile.querySelector('video'), peer.playback);

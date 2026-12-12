@@ -39,6 +39,41 @@ export function videoMetrics(current, previous, remote) {
     };
 }
 
+// Both microphone and shared-system audio are Opus. Match their negotiated
+// MID instead of taking the first audio report. Keep these values local.
+export function voiceMetrics(report, previous, mid, sending, receiving) {
+    if (mid == null || (!sending && !receiving)) return {};
+    const rows = [...report.values()].filter(r => r.mid === mid && r.kind === 'audio');
+    const tx = sending && rows.find(r => r.type === 'outbound-rtp');
+    const rx = receiving && rows.find(r => r.type === 'inbound-rtp');
+    const audioRate = (row, key) => {
+        if (!row) return '—';
+        const prev = previous?.get(row.id);
+        const bytes = delta(row, prev, key);
+        return bytes == null ? '—' : bitrate(bytes * 8000 / (row.timestamp - prev.timestamp));
+    };
+    const result = {
+        voiceCodec: report.get(rx?.codecId ?? tx?.codecId)?.mimeType?.split('/')[1]?.toUpperCase() || '—',
+        voiceRates: audioRate(tx, 'bytesSent') + ' / ' + audioRate(rx, 'bytesReceived')
+    };
+    if (!rx) return result;
+    const prev = previous?.get(rx.id);
+    const change = key => delta(rx, prev, key);
+    const lost = change('packetsLost');
+    const received = change('packetsReceived');
+    const samples = change('totalSamplesReceived');
+    const concealed = change('concealedSamples');
+    const duration = change('jitterBufferDelay');
+    const emitted = change('jitterBufferEmittedCount');
+    return {
+        ...result,
+        voiceLoss: percent(lost != null && received != null && lost + received ? lost / (lost + received) : null),
+        voiceJitter: ms(rx.jitter),
+        voiceBuffer: ms(duration != null && emitted ? duration / emitted : null),
+        concealment: percent(samples && concealed != null ? concealed / samples : null)
+    };
+}
+
 export function pingSeries(history, now, seconds) {
     while (history.length && now - history[0].at > 30000) history.shift();
     if (finite(seconds)) history.push({ at: now, seconds });
@@ -63,14 +98,14 @@ export class Telemetry {
         document.getElementById('telemetry-list').appendChild(this.card);
     }
 
-    update(pair, video) {
+    update(pair, metrics) {
         if (this.pairId !== pair?.id) this.history = [];
         this.pairId = pair?.id;
         const latency = pair?.currentRoundTripTime;
         this.card.dataset.delay = !finite(latency) ? '' : latency >= 0.2 ? 'high' : latency >= 0.1 ? 'moderate' : 'low';
         this.values = {
             ...pingSeries(this.history, performance.now(), pair?.currentRoundTripTime),
-            capacity: bitrate(pair?.availableOutgoingBitrate), ...video
+            capacity: bitrate(pair?.availableOutgoingBitrate), ...metrics
         };
     }
 
@@ -80,6 +115,7 @@ export class Telemetry {
             this.history = [];
         }
         if (document.getElementById('telemetry').hidden) return;
+        this.card.querySelector('.voice-stats').hidden = !this.values?.voiceRates;
         this.card.querySelector('.peer-name').textContent = this.name + ' · ' + status;
         for (const field of this.fields) {
             field.textContent = this.values?.[field.dataset.value] ?? '—';
