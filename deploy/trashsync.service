@@ -1,0 +1,22 @@
+[Unit]
+Description=TrashSync WebRTC signaling and web application
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/ubuntu/TrashSync:/opt/trashsync
+WorkingDirectory=/opt/trashsync
+Environment=NODE_ENV=production
+Environment=PORT=3000
+ExecStart=/usr/local/bin/node /opt/trashsync/server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

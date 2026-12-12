@@ -2,75 +2,187 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TrashSync - 屏幕共享房间 v0.3</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>TrashSync · 屏幕共享</title>
+    <link rel="icon" href="mark.svg">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="setup-container" class="center-content">
-        <h1>进入屏幕共享房间</h1>
-        <div class="input-group">
-            <input type="text" id="roomIdInput" placeholder="请输入房间号 (如: work)">
-            <button id="joinBtn">进入房间</button>
-        </div>
-    </div>
-
-    <div id="main-container" class="hidden">
-        <!-- NAT 失败提示横幅 -->
-        <div id="connection-warning" class="warning-banner hidden">
-            ⚠️ <strong>P2P 连接失败 (NAT 穿透失败)</strong><br>
-            检测到当前网络环境受限，STUN 无法打通隧道。请尝试在终端执行：<br>
-            <code>export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890 all_proxy=socks5://127.0.0.1:7890</code>
-        </div>
-
-        <header>
-            <div class="header-left">
-                <span id="room-info">房间: <strong id="display-room-id"></strong></span>
-                <div class="network-stats">
-                    <span>↑ <small id="upload-speed">0 KB/s</small></span>
-                    <span>↓ <small id="download-speed">0 KB/s</small></span>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+        <symbol id="i-help" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14m0 3h.01"/></symbol>
+        <symbol id="i-dice" viewBox="0 0 24 24"><path d="M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM8 8h.2m7.8 0h.2M12 12h.2M8 16h.2m7.8 0h.2"/></symbol>
+        <symbol id="i-hash" viewBox="0 0 24 24"><path d="M10 3 6 21m12-18-4 18M4 9h17M3 15h17"/></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8.5 12l2.5 2.5 5-5"/></symbol>
+        <symbol id="i-screen" viewBox="0 0 24 24"><path d="M5 3h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Zm7 14v4m-4 0h8"/></symbol>
+        <symbol id="i-share" viewBox="0 0 24 24"><path d="M8 16H4q-2 0-2-2V5q0-2 2-2h16q2 0 2 2v9q0 2-2 2h-4m-4 5V9m-4 4 4-4 4 4"/></symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 5h12q1 0 1 1v12q0 1-1 1H6q-1 0-1-1V6q0-1 1-1Z"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><path d="M11 9h8q2 0 2 2v8q0 2-2 2h-8q-2 0-2-2v-8q0-2 2-2ZM5 15q-2 0-2-2V5q0-2 2-2h8q2 0 2 2"/></symbol>
+        <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+        <symbol id="i-users" viewBox="0 0 24 24"><path d="M14 21v-2q0-4-4-4H6q-4 0-4 4v2M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-3a4 4 0 0 1 0 7m1 4q5 0 5 4v2"/></symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0Zm-4 6v1a7 7 0 0 0 14 0v-1m-7 8v3"/></symbol>
+        <symbol id="i-off" viewBox="0 0 24 24"><path d="M2 2l20 20M9 4a3 3 0 0 1 6 1v5M9 9v3a3 3 0 0 0 5 2m-9-3v1a7 7 0 0 0 12 5m2-3v-3m-7 8v3"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M3 12h12m4 0h2M11 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-2 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></symbol>
+        <symbol id="i-leave" viewBox="0 0 24 24"><path d="M10 3H5q-2 0-2 2v14q0 2 2 2h5m-1-9h12m-5-5 5 5-5 5"/></symbol>
+        <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+        <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 10l5 5m0-5-5 5"/></symbol>
+        <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13 0q3 3 0 6m3-9q6 6 0 12"/></symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 4v6h-6m6 0a9 9 0 1 0-1 7"/></symbol>
+    </svg>
+    <main id="setup-container">
+        <header class="lobby-bar">
+            <div class="brand"><img src="mark.svg" alt="">TrashSync</div>
+            <button id="help-button"><svg aria-hidden="true" class="icon"><use href="#i-help"/></svg>使用帮助</button>
+        </header>
+        <div class="intro">
+            <div class="entry">
+                <h1>共享你的屏幕<span></span></h1>
+                <p class="subtitle">输入相同的房间号，与朋友实时分享画面和声音。</p>
+                <div class="field-title">
+                    <label for="roomIdInput">房间号</label>
+                    <button id="random"><svg aria-hidden="true" class="icon"><use href="#i-dice"/></svg>随机生成</button>
                 </div>
+                <div class="room-field"><svg aria-hidden="true" class="icon"><use href="#i-hash"/></svg><input id="roomIdInput" type="text" maxlength="64" autocomplete="off" placeholder="输入或生成房间号" spellcheck="false"></div>
+                <button id="joinBtn" class="primary">进入房间<svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg></button>
+                <p id="entry-status" role="status"></p>
             </div>
-            
-            <div class="header-middle">
-                <!-- STUN 切换器 -->
-                <select id="stunSelect" class="styled-select">
-                    <option value="aliyun">阿里云 (推荐)</option>
-                    <option value="tencent">腾讯云</option>
-                    <option value="google">Google (国外)</option>
-                </select>
-                <!-- 画质切换器 -->
-                <select id="qualitySelect" class="styled-select">
-                    <option value="1080p60">1080p / 60fps</option>
-                    <option value="1080p120">1080p / 120fps</option>
-                    <option value="720p30">720p / 30fps</option>
-                    <option value="4k60">4K / 60fps (极高码率)</option>
-                </select>
-            </div>
+            <div class="art"><img src="scene.svg" alt=""></div>
+        </div>
+        <footer class="lobby-bar">
+            <span><svg aria-hidden="true" class="icon"><use href="#i-shield"/></svg>点对点加密传输</span>
+            <span><svg aria-hidden="true" class="icon"><use href="#i-screen"/></svg>默认 1080p · 60 FPS</span>
+        </footer>
+    </main>
+    <dialog id="help">
+        <div class="panel-title"><h2>使用帮助</h2><button type="button" class="square close" aria-label="关闭"><svg aria-hidden="true" class="icon"><use href="#i-cross"/></svg></button></div>
+        <ol>
+            <li><strong>进入同一个房间</strong><p>输入约好的房间号，或随机生成一个。进入后可复制房间号发给朋友。知道房间号的人都能加入，请只分享给信任的人。</p></li>
+            <li><strong>分享画面与声音</strong><p>在桌面浏览器点击「共享屏幕」，选择标签页、窗口或整个屏幕。如需系统声音，请勾选浏览器的音频选项。麦克风可以单独开启。</p></li>
+            <li><strong>排查卡顿</strong><p>在「网络详情」中查看延迟和丢包。可以在「设置」中降低画质、重新选路。无法直连时可尝试切换手机热点。</p></li>
+        </ol>
+    </dialog>
 
-            <div class="controls">
-                <button id="toggleMicBtn" class="secondary">开启麦克风</button>
-                <button id="toggleShareBtn">开始共享屏幕</button>
-                <button id="leaveBtn" class="danger">离开</button>
+    <main id="main-container" class="hidden">
+        <header class="room-bar">
+            <div class="brand"><img src="mark.svg" alt="">TrashSync</div>
+            <button id="room-info" title="复制房间号"><span id="display-room-id"></span><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg></button>
+            <div class="room-actions">
+                <button id="members-toggle" aria-expanded="false" aria-controls="members" title="房间成员"><svg aria-hidden="true" class="icon"><use href="#i-users"/></svg><span id="member-count">1</span></button>
+                <button id="telemetry-toggle" aria-expanded="false" aria-controls="telemetry" aria-label="网络详情"><svg aria-hidden="true" class="icon"><use href="#i-pulse"/></svg><span>网络详情</span></button>
             </div>
         </header>
-        
-        <div id="video-grid" class="video-grid">
-            <!-- 自己的画面容器 -->
-            <div id="local-video-container" class="video-item">
-                <div class="placeholder"><span>你目前未共享</span></div>
-                <video id="localVideo" autoplay playsinline muted></video>
-                <div class="label">我 (本地)</div>
-                <div class="video-controls">
-                    <button class="icon-btn mute-btn" title="静音">🔇</button>
-                    <button class="icon-btn fullscreen-btn" title="全屏">⛶</button>
+        <div id="connection-warning" class="warning-banner hidden" role="status"></div>
+        <div id="media-warning" class="warning-banner hidden" role="alert"></div>
+
+        <div class="workspace">
+            <section class="stage" aria-label="共享画面">
+                <div id="waiting">
+                    <img src="scene.svg" alt="">
+                    <h2 id="waiting-title">等待朋友加入</h2>
+                    <p id="waiting-description">把房间号发给朋友，也可以先共享屏幕。</p>
+                    <button id="invite"><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg>复制房间号</button>
                 </div>
-                <span id="local-fps" class="fps-counter">0 FPS</span>
-            </div>
+                <div id="video-grid" class="video-grid">
+                    <div id="local-video-container" class="video-item">
+                        <video id="localVideo" autoplay playsinline muted></video>
+                        <div class="label">我的屏幕</div>
+                        <div class="video-controls">
+                            <button class="square mute-btn" aria-label="静音"><svg aria-hidden="true" class="icon"><use href="#i-sound"/></svg></button>
+                            <button class="square fullscreen-btn" aria-label="全屏"><svg aria-hidden="true" class="icon"><use href="#i-expand"/></svg></button>
+                        </div>
+                        <span id="local-fps" class="fps-counter"></span>
+                    </div>
+                </div>
+            </section>
+            <aside id="members" class="panel" aria-label="房间成员" hidden>
+                <div class="panel-title"><h2>房间成员</h2><button type="button" class="square close" aria-label="关闭"><svg aria-hidden="true" class="icon"><use href="#i-cross"/></svg></button></div>
+                <div id="member-list">
+                    <div class="member"><span class="avatar">我</span><div>我<small id="self-state">未共享</small></div></div>
+                </div>
+                <button id="members-invite"><svg aria-hidden="true" class="icon"><use href="#i-copy"/></svg>复制房间号</button>
+            </aside>
+            <aside id="settings" class="panel" aria-label="共享设置" hidden>
+                <div class="panel-title"><h2>共享设置</h2><button type="button" class="square close" aria-label="关闭"><svg aria-hidden="true" class="icon"><use href="#i-cross"/></svg></button></div>
+                <label for="qualitySelect">画质</label>
+                <select id="qualitySelect">
+                    <option value="1080p60" selected>1080p · 60 FPS</option>
+                    <option value="auto">节省流量 · 1080p 30 FPS</option>
+                    <option value="1080p120">1080p · 120 FPS</option>
+                    <option value="720p30">720p · 30 FPS</option>
+                    <option value="4k60">4K · 60 FPS</option>
+                </select>
+                <p>画质会随设备性能和可用带宽调整。</p>
+                <label for="stunSelect">STUN 线路</label>
+                <select id="stunSelect">
+                    <option value="auto">自动选择</option>
+                    <option value="mi">小米</option>
+                    <option value="cf">Cloudflare</option>
+                    <option value="google">Google</option>
+                </select>
+                <p>更换线路会短暂中断直连，保留当前共享。</p>
+                <button id="retryBtn" disabled><svg aria-hidden="true" class="icon"><use href="#i-refresh"/></svg><span>重试连接</span></button>
+            </aside>
+            <aside id="telemetry" class="panel" aria-label="网络详情" hidden>
+                <div class="panel-title"><h2>网络详情</h2><button type="button" class="square close" aria-label="关闭"><svg aria-hidden="true" class="icon"><use href="#i-cross"/></svg></button></div>
+                <div class="telemetry-head"><span>每秒刷新</span><span id="join-time" title="发送入房请求到收到服务器确认的用时"></span></div>
+                <div id="telemetry-list"></div>
+                <p id="telemetry-empty">成员建立直连后，这里会显示网络数据。</p>
+            </aside>
         </div>
-    </div>
+        <footer class="room-footer">
+            <span id="room-status" role="status"></span>
+            <div class="controls">
+                <button id="toggleMicBtn" aria-label="开启麦克风" title="开启麦克风"><svg aria-hidden="true" class="icon"><use href="#i-off"/></svg><span>麦克风</span></button>
+                <button id="toggleShareBtn" class="primary"><svg aria-hidden="true" class="icon"><use href="#i-share"/></svg><span>共享屏幕</span></button>
+                <button id="settings-toggle" aria-controls="settings" aria-expanded="false" aria-label="设置" title="设置"><svg aria-hidden="true" class="icon"><use href="#i-settings"/></svg><span>设置</span></button>
+                <button id="leaveBtn" aria-label="离开房间" title="离开房间"><svg aria-hidden="true" class="icon"><use href="#i-leave"/></svg><span>离开</span></button>
+            </div>
+            <div class="network-stats">
+                <span title="上传"><svg aria-hidden="true" class="icon"><use href="#i-up"/></svg><b id="upload-speed">0 KB/s</b></span>
+                <span title="下载"><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg><b id="download-speed">0 KB/s</b></span>
+            </div>
+        </footer>
+        <div id="toast" role="status" hidden></div>
+    </main>
+        <template id="telemetry-card">
+            <article class="telemetry-card">
+                <div class="ping-block">
+                    <div class="peer-name"></div>
+                    <div class="ping-row"><span>直连 Ping</span><strong data-value="ping">—</strong></div>
+                    <svg viewBox="0 0 290 46" preserveAspectRatio="none" aria-hidden="true">
+                        <path d="M0 1H290 M0 23H290 M0 45H290" stroke="currentColor" stroke-opacity=".2" stroke-dasharray="3 3"/>
+                        <path class="ping-line" fill="none" vector-effect="non-scaling-stroke" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <div class="ping-meta"><span>近 30 秒</span><span>均值 <b data-value="mean">—</b></span><span>峰值 <b data-value="peak">—</b></span></div>
+                </div>
+                <div class="stream-stats">
+                    <h3>↓ 接收视频</h3>
+                    <dl>
+                        <dt>接收码率</dt><dd data-value="down">—</dd>
+                        <dt>丢包率</dt><dd data-value="loss">—</dd>
+                        <dt>网络抖动</dt><dd data-value="jitter">—</dd>
+                        <dt>平均解码耗时</dt><dd data-value="decode">—</dd>
+                        <dt>累计掉帧</dt><dd data-value="dropped">—</dd>
+                    </dl>
+                </div>
+                <div class="stream-stats">
+                    <h3>↑ 发送视频</h3>
+                    <dl>
+                        <dt>发送码率</dt><dd data-value="up">—</dd>
+                        <dt>对端丢包率</dt><dd data-value="remoteLoss">—</dd>
+                        <dt>对端抖动</dt><dd data-value="remoteJitter">—</dd>
+                        <dt>平均编码耗时</dt><dd data-value="encode">—</dd>
+                        <dt>预估可用上行</dt><dd data-value="capacity">—</dd>
+                    </dl>
+                </div>
+            </article>
+        </template>
+
 
     <script src="/socket.io/socket.io.js"></script>
-    <script src="script.js"></script>
+    <script type="module" src="script.js"></script>
 </body>
 </html>
