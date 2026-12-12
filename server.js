@@ -1,6 +1,7 @@
 const express = require('express');
 const http = require('node:http');
-const { randomUUID } = require('node:crypto');
+const { installDiagnostics, createLogStore } = require('./diagnostics');
+const { randomBytes, randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { Server } = require('socket.io');
 
@@ -8,17 +9,18 @@ const { Server } = require('socket.io');
 // reconnect, but only the first request for the current generation wins.
 function connectPair(a, b, attempt = 0) {
     const generation = randomUUID();
+    const pair = randomBytes(6).toString('hex');
     for (const [self, other] of [[a, b], [b, a]]) {
-        self.data.links.set(other.id, { generation, attempt });
+        self.data.links.set(other.id, { generation, attempt, pair });
         self.emit('peer', {
             id: other.id, generation, attempt,
             offerer: self.id < other.id,
-            sharing: other.data.sharing
+            sharing: other.data.sharing, mic: other.data.mic
         });
     }
 }
 
-function createServer() {
+function createServer(logStore) {
     const app = express();
     const server = http.createServer(app);
     const io = new Server(server, { maxHttpBufferSize: 128 * 1024 });
@@ -27,6 +29,7 @@ function createServer() {
     io.on('connection', socket => {
         const { data } = socket;
         data.links = new Map();
+        installDiagnostics(socket, logStore);
         socket.on('join-room', (request, ack) => {
             if (typeof ack !== 'function') return;
             const name = typeof request?.name === 'string' && request.name.trim();
@@ -37,6 +40,7 @@ function createServer() {
 
             data.room = room;
             data.sharing = request.sharing === true;
+            data.mic = request.mic === true;
             socket.join(room);
             ack({ ok: true });
             for (const id of members) connectPair(io.sockets.sockets.get(id), socket);
@@ -66,6 +70,12 @@ function createServer() {
             if (other && attempt <= 2) connectPair(socket, other, attempt);
         });
 
+        socket.on('update-mic', enabled => {
+            if (!data.room || typeof enabled !== 'boolean') return;
+            data.mic = enabled;
+            socket.to(data.room).emit('user-mic', { id: socket.id, enabled });
+        });
+
         socket.on('update-status', sharing => {
             if (!data.room || typeof sharing !== 'boolean') return;
             data.sharing = sharing;
@@ -85,7 +95,8 @@ function createServer() {
 
 if (require.main === module) {
     const port = Number(process.env.PORT || 3000);
-    createServer().server.listen(port, '127.0.0.1', () => {
+    const logs = createLogStore(process.env.TRASHSYNC_LOG_DIR || path.join(__dirname, 'logs'));
+    createServer(logs).server.listen(port, '127.0.0.1', () => {
         console.log(`TrashSync running on http://127.0.0.1:${port}`);
     });
 }

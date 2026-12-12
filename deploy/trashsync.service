@@ -10,7 +10,10 @@ BindReadOnlyPaths=/home/ubuntu/TrashSync:/opt/trashsync
 WorkingDirectory=/opt/trashsync
 Environment=NODE_ENV=production
 Environment=PORT=3000
-ExecStart=/usr/local/bin/node /opt/trashsync/server.js
+LogsDirectory=trashsync
+LogsDirectoryMode=0700
+Environment=TRASHSYNC_LOG_DIR=/var/log/trashsync
+ExecStart=/bin/bash /opt/trashsync/serve.sh run
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=yes

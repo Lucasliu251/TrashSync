@@ -75,6 +75,7 @@
             </div>
         </header>
         <div id="connection-warning" class="warning-banner hidden" role="status"></div>
+        <button id="enable-audio" class="warning-banner" hidden>浏览器暂停了声音，点击收听</button>
         <div id="media-warning" class="warning-banner hidden" role="alert"></div>
 
         <div class="workspace">
@@ -128,6 +129,12 @@
             <aside id="telemetry" class="panel" aria-label="网络详情" hidden>
                 <div class="panel-title"><h2>网络详情</h2><button type="button" class="square close" aria-label="关闭"><svg aria-hidden="true" class="icon"><use href="#i-cross"/></svg></button></div>
                 <div class="telemetry-head"><span>每秒刷新</span><span id="join-time" title="发送入房请求到收到服务器确认的用时"></span></div>
+                <section class="diag">
+                    <div><strong>卡顿诊断</strong><button id="diag-toggle">开启诊断</button></div>
+                    <p>仅上传本端性能指标，最长 10 分钟，约 24 小时后清除。不含音视频、IP 和房间号。双方可分别开启。</p>
+                    <div><button id="diag-code" title="复制诊断编号" hidden></button><button id="diag-mark" hidden>标记卡顿</button></div>
+                    <small id="diag-status" role="status"></small>
+                </section>
                 <div id="telemetry-list"></div>
                 <p id="telemetry-empty">成员建立直连后，这里会显示网络数据。</p>
             </aside>
@@ -135,7 +142,7 @@
         <footer class="room-footer">
             <span id="room-status" role="status"></span>
             <div class="controls">
-                <button id="toggleMicBtn" aria-label="开启麦克风" title="开启麦克风"><svg aria-hidden="true" class="icon"><use href="#i-off"/></svg><span>麦克风</span></button>
+                <button id="toggleMicBtn" aria-label="开启麦克风" title="开启麦克风"><svg aria-hidden="true" class="icon"><use href="#i-off"/></svg><span>开麦</span></button>
                 <button id="toggleShareBtn" class="primary"><svg aria-hidden="true" class="icon"><use href="#i-share"/></svg><span>共享屏幕</span></button>
                 <button id="settings-toggle" aria-controls="settings" aria-expanded="false" aria-label="设置" title="设置"><svg aria-hidden="true" class="icon"><use href="#i-settings"/></svg><span>设置</span></button>
                 <button id="leaveBtn" aria-label="离开房间" title="离开房间"><svg aria-hidden="true" class="icon"><use href="#i-leave"/></svg><span>离开</span></button>

@@ -291,3 +291,13 @@ video:fullscreen { background: #000; }
     .stream-stats dl { gap: 5px; }
     .stream-stats + .stream-stats { margin-top: 12px; }
 }
+
+.diag { padding: 12px; background: #27282c; border-radius: 12px; margin-bottom: 14px; font-size: 13px; }
+.diag div { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.diag p { font-size: 12px; margin: 6px 0; line-height: 1.55; }
+.diag button { padding: 6px 10px; background: #37383f; border-radius: 8px; }
+#diag-toggle { color: #ffb196; }
+#diag-code { font: 600 14px monospace; letter-spacing: 1px; color: var(--green); cursor: copy; }
+#diag-status:not(:empty) { display: block; margin-top: 7px; color: #e3e5ef; font-size: 12px; }
+#telemetry-toggle.recording:after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+#enable-audio { margin: 0 auto 10px; }

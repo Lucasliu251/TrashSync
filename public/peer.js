@@ -73,11 +73,14 @@ export class Peer {
             if (candidate.type === 'srflx') this.mapped = true;
             actions.send(candidate.toJSON());
         };
-        pc.ontrack = ({ track }) => {
+        pc.ontrack = ({ track, transceiver }) => {
             if (this.closed) return;
-            this.stream.addTrack(track);
-            track.onunmute = () => { if (!this.closed) actions.play(); };
-            actions.play();
+            const slot = slots[pc.getTransceivers().indexOf(transceiver)];
+            if (track.kind === 'video') this.stream.addTrack(track);
+            // Voice must play even if the video track never receives a frame.
+            const play = () => { if (!this.closed) actions.play(track, slot); };
+            track.onunmute = play;
+            if (!track.muted) play();
         };
         pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
             if (this.closed) return;

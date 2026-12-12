@@ -1,9 +1,11 @@
+import { setupDiagnostics } from './diagnostics.mjs';
 import { Peer } from './peer.js';
 import { Telemetry, videoMetrics } from './telemetry.mjs';
 
 const byId = id => document.getElementById(id);
 const socket = io({ autoConnect: false, reconnectionDelayMax: 5000 });
 const peers = new Map();
+const diagnostics = setupDiagnostics(socket, peers);
 const localVideo = byId('localVideo');
 const shareBtn = byId('toggleShareBtn');
 const micBtn = byId('toggleMicBtn');
@@ -104,10 +106,11 @@ function render() {
         !all.length ? '等待成员加入' : !connected && pending ? progress : summary;
     byId('room-status').classList.toggle('pending', !joined || connected < all.length);
     byId('member-count').textContent = all.length + 1;
+    const voice = mic || all.some(p => p.info.mic);
     byId('waiting-title').textContent = !joined ? '正在重新连接' : !all.length ? '等待朋友加入' :
-        !connected ? '等待建立直连' : '等待共享屏幕';
+        !connected ? '等待建立直连' : voice ? '语音通话中' : '等待共享屏幕';
     byId('waiting-description').textContent = all.length ?
-        '点击下方「共享屏幕」，或等待朋友开始共享。' : '把房间号发给朋友，也可以先共享屏幕。';
+        '可以直接开麦聊天，也可以共享屏幕。' : '复制房间号邀请朋友，开麦或共享屏幕。';
     retryBtn.disabled = !joined || !all.length;
     retryBtn.querySelector('span').textContent = all.length && connected === all.length ? '重新选路' : '重试连接';
     for (const p of all) {
@@ -119,7 +122,7 @@ function render() {
         tile.querySelector('.label').textContent = `访客 ${info.id.slice(0, 4)} · ${label}${suffix}`;
         tile.classList.toggle('sharing', info.sharing && state === 'connected');
         p.member.querySelector('small').textContent = (state === 'connected' ?
-            (info.sharing ? '正在共享' : '未共享') : label) + suffix;
+            (info.sharing ? '正在共享' : '未共享') + (info.mic ? ' · 已开麦' : '') : label) + suffix;
     }
     updateStage();
     if (!joined) showMessage('connection-warning', '房间连接中断，正在自动重连。已开启的共享和麦克风会在入房后恢复。');
@@ -132,9 +135,12 @@ function render() {
 function removePeer(id) {
     const peer = peers.get(id);
     if (!peer) return;
+    diagnostics.remove(peer);
     peer.close();
     peer.tile.querySelector('video').srcObject = null;
+    for (const audio of peer.tile.querySelectorAll('audio')) audio.srcObject = null;
     peer.tile.remove();
+    refreshPlaybackNotice();
     peer.member.remove();
     peer.telemetry.card.remove();
     peers.delete(id);
@@ -155,7 +161,7 @@ function join() {
     if (!room || joined) return;
     const session = socket.id;
     const start = performance.now();
-    socket.timeout(7000).emit('join-room', { name: room, sharing: !!screen }, (err, result) => {
+    socket.timeout(7000).emit('join-room', { name: room, sharing: !!screen, mic: !!mic }, (err, result) => {
         if (!socket.connected || socket.id !== session) return;
         if (err) {
             socket.disconnect().connect();
@@ -201,6 +207,24 @@ byId('leaveBtn').onclick = () => {
     location.reload();
 };
 
+function refreshPlaybackNotice() {
+    byId('enable-audio').hidden = !document.querySelector('audio[data-blocked]');
+}
+
+async function playAudio(audio) {
+    try {
+        await audio.play();
+        delete audio.dataset.blocked;
+    } catch (error) {
+        if (error.name === 'NotAllowedError') audio.dataset.blocked = 'true';
+    }
+    refreshPlaybackNotice();
+}
+
+byId('enable-audio').onclick = () => {
+    for (const audio of document.querySelectorAll('audio[data-blocked]')) playAudio(audio);
+};
+
 function setupControls(tile, memberMute) {
     const video = tile.querySelector('video');
     const mute = tile.querySelector('.mute-btn');
@@ -215,23 +239,35 @@ function setupControls(tile, memberMute) {
     mute.onclick = () => {
         video.muted = !video.muted;
         updateMute();
-        video.play().catch(() => {});
+        for (const audio of tile.querySelectorAll('audio')) {
+            audio.muted = video.muted;
+            if (!audio.muted) playAudio(audio);
+            else delete audio.dataset.blocked;
+        }
+        refreshPlaybackNotice();
+        if (video.srcObject?.getVideoTracks().length) video.play().catch(() => {});
     };
     if (memberMute) memberMute.onclick = () => mute.click();
     tile.querySelector('.fullscreen-btn').onclick = () => {
         if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
         else video.webkitEnterFullscreen?.();
     };
-    return async () => {
-        try { await video.play(); }
-        catch (error) {
-            if (error.name !== 'NotAllowedError') return;
-            video.muted = true;
-            updateMute();
-            tile.classList.add('audio-blocked');
-            mute.addEventListener('click', () => tile.classList.remove('audio-blocked'), { once: true });
+    return (track, slot) => {
+        if (track.kind === 'video') {
             video.play().catch(() => {});
+            return;
         }
+        // One player per negotiated audio slot. Neither depends on the
+        // visibility, autoplay state or presence of the screen video.
+        let audio = tile.querySelector('audio[data-slot="' + slot + '"]');
+        if (!audio) {
+            audio = document.createElement('audio');
+            audio.dataset.slot = slot;
+            audio.muted = video.muted;
+            audio.srcObject = new MediaStream([track]);
+            tile.appendChild(audio);
+        }
+        playAudio(audio);
     };
 }
 setupControls(byId('local-video-container'));
@@ -284,6 +320,8 @@ function stopMic() {
     micBtn.title = '开启麦克风';
     micBtn.setAttribute('aria-label', micBtn.title);
     micBtn.classList.remove('active');
+    micBtn.querySelector('span').textContent = '开麦';
+    if (joined) socket.emit('update-mic', false);
     refreshTracks();
 }
 
@@ -313,6 +351,8 @@ micBtn.onclick = async () => {
         micBtn.title = '关闭麦克风';
         micBtn.setAttribute('aria-label', micBtn.title);
         micBtn.classList.add('active');
+        micBtn.querySelector('span').textContent = '关麦';
+        if (joined) socket.emit('update-mic', true);
         refreshTracks();
     } catch { showMessage('media-warning', '无法开启麦克风，请检查设备和浏览器权限。'); }
     finally { micBtn.disabled = false; }
@@ -396,6 +436,12 @@ socket.on('user-disconnected', id => {
     render();
     refreshTracks();
 });
+socket.on('user-mic', ({ id, enabled }) => {
+    const peer = peers.get(id);
+    if (!peer) return;
+    peer.info.mic = enabled;
+    render();
+});
 socket.on('user-status-updated', ({ id, sharing }) => {
     const peer = peers.get(id);
     if (peer) {
@@ -454,11 +500,16 @@ function videoLabel(report, r, fps) {
 const lastPreview = {};
 async function stats() {
     let up = 0, down = 0;
+    const context = { sending: !!screen, mic: !!mic, quality: quality.value };
     for (const peer of peers.values()) {
-        if (peer.state !== 'connected') continue;
+        if (peer.state !== 'connected') {
+            diagnostics.sample(peer, context);
+            continue;
+        }
         const report = await peer.pc.getStats().catch(() => null);
         if (peer.closed || peer.state !== 'connected') continue;
         if (!report) {
+            diagnostics.sample(peer, context);
             peer.path = null;
             peer.telemetry.update(null, {});
             peer.tile.querySelector('.fps-counter').textContent = '';
@@ -474,6 +525,7 @@ async function stats() {
             if (r.type === 'transport' && r.selectedCandidatePairId) {
                 pair = report.get(r.selectedCandidatePairId);
             }
+            if (r.type === 'media-source' && r.kind === 'video') next.set(r.id, r);
             if (r.type !== 'inbound-rtp' && r.type !== 'outbound-rtp') continue;
             const prev = peer.last?.get(r.id);
             const rate = key => prev && r.timestamp > prev.timestamp ?
@@ -495,8 +547,9 @@ async function stats() {
                 }
             }
         }
-        peer.last = next;
         peer.path = pathLabel(report, pair);
+        diagnostics.sample(peer, { ...context, network: peer.path.split(' ')[0] }, report, pair, played);
+        peer.last = next;
         peer.telemetry.update(pair, metrics);
         peer.tile.querySelector('.fps-counter').textContent = lines.join('\n');
     }

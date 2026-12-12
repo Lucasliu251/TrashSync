@@ -4,7 +4,8 @@ const { once } = require('node:events');
 const { createServer } = require('../server');
 
 async function run() {
-    const { server, io } = createServer();
+    const records = [];
+    const { server, io } = createServer({ write: row => records.push(row) });
     const browsers = [];
     const errors = [];
     const pages = [];
@@ -33,10 +34,11 @@ async function run() {
     const url = `http://127.0.0.1:${server.address().port}`;
     async function enter(width) {
         const browser = await chromium.launch({
-            channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-background-timer-throttling']
+            channel: 'chrome', headless: true, args: ['--mute-audio', '--use-fake-device-for-media-stream', '--disable-background-timer-throttling']
         });
         browsers.push(browser);
         const page = await browser.newPage({ viewport: { width, height: 800 } });
+        await page.context().grantPermissions(['microphone'], { origin: url });
         pages.push(page);
         page.setDefaultTimeout(10000);
         page.on('pageerror', err => errors.push(err.message));
@@ -131,6 +133,19 @@ async function run() {
             return video?.videoWidth > 0 && !video.paused && video.getVideoPlaybackQuality().totalVideoFrames >= first + 5;
         }, start);
     }
+    async function voice(page) {
+        await page.waitForFunction(() => {
+            const a = document.querySelector('audio[data-slot="mic"]');
+            return a && !a.paused && !a.muted && a.currentTime > 0 && !a.srcObject.getAudioTracks()[0].muted;
+        });
+        const start = await page.evaluate(() => document.querySelector('audio[data-slot="mic"]').currentTime);
+        await page.waitForFunction(async start => {
+            const audio = document.querySelector('audio[data-slot="mic"]');
+            const r = [...(await window.pc.getStats()).values()].find(s => s.type === 'inbound-rtp' &&
+                s.trackIdentifier === audio.srcObject.getAudioTracks()[0].id);
+            return r?.totalAudioEnergy > 0 && audio.currentTime - start > .2;
+        }, start);
+    }
     async function receiving(page, audioCount) {
         await page.waitForFunction(async count => {
             const stats = [...(await window.pc.getStats()).values()];
@@ -151,6 +166,18 @@ async function run() {
         assert.equal(await a.locator('video:not(#localVideo)').evaluate(el => el.muted), true);
         await a.click('.member .mute-btn');
         await a.keyboard.press('Escape');
+        await Promise.all(pages.map(p => p.click('#toggleMicBtn')));
+        await Promise.all(pages.map(voice));
+        assert.equal(await a.isVisible('#waiting'), true);
+        assert.equal(await a.innerText('#waiting-title'), '语音通话中');
+        await a.click('#toggleShareBtn');
+        await frames(b);
+        await voice(a);
+        await b.waitForFunction(() => [...document.querySelectorAll('audio')].filter(a => !a.paused && a.currentTime > 0).length === 2);
+        await a.click('#toggleShareBtn');
+        await voice(b);
+        await Promise.all(pages.map(p => p.click('#toggleMicBtn')));
+        console.log('Mic-only bidirectional playback, viewer mic and independent screen audio OK');
         await Promise.all(pages.map(p => p.click('#toggleShareBtn')));
         await Promise.all(pages.map(frames));
         assert.equal(await a.inputValue('#qualitySelect'), '1080p60');
@@ -172,6 +199,27 @@ async function run() {
             assert.equal(await page.isVisible('#telemetry'), false);
         }
         console.log('Live ping, connection metrics and responsive panel OK');
+        assert.equal(records.length, 0);
+        for (const p of pages) {
+            await p.click('#telemetry-toggle');
+            await p.click('#diag-toggle');
+            await p.waitForSelector('#diag-code:not([hidden])');
+            assert.match(await p.innerText('#diag-code'), /^[0-9A-F]{10}$/);
+        }
+        await a.waitForTimeout(3500);
+        await a.click('#diag-mark');
+        await a.waitForFunction(() => document.querySelector('#diag-mark').textContent === '已标记');
+        for (const p of pages) {
+            await p.click('#diag-toggle');
+            await p.click('#telemetry-toggle');
+        }
+        const sampleRows = records.filter(r => r.event === 'sample');
+        assert.equal(new Set(sampleRows.map(r => r.pair)).size, 1);
+        assert.equal(new Set(sampleRows.map(r => r.code)).size, 2);
+        assert.ok(sampleRows.some(row => row.playFps > 0 && row.encodeFps > 0 && row.bufferMs >= 0));
+        assert.equal(records.filter(r => r.event === 'mark').length, 1);
+        assert.ok(!JSON.stringify(records).includes('Studio-01'));
+        console.log('Diagnostics opt-in, matched pairs, video timing and stall marker OK');
         await a.click('#toggleMicBtn');
         await receiving(b, 2);
         await a.click('#toggleMicBtn');
